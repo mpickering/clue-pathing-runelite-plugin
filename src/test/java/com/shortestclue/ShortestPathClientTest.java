@@ -1,0 +1,90 @@
+package com.shortestclue;
+
+import static org.junit.Assert.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Map;
+import java.util.Set;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
+import net.runelite.client.events.PluginMessage;
+import org.junit.Before;
+import org.junit.Test;
+import org.mockito.ArgumentCaptor;
+
+public class ShortestPathClientTest
+{
+	private static final WorldPoint START = new WorldPoint(3222, 3218, 0);
+	private static final Set<WorldPoint> TARGETS = Set.of(new WorldPoint(3200, 3200, 0));
+
+	private EventBus eventBus;
+	private ConfigManager configManager;
+	private ShortestPathClient client;
+
+	@Before
+	public void setUp()
+	{
+		eventBus = mock(EventBus.class);
+		configManager = mock(ConfigManager.class);
+		client = new ShortestPathClient(eventBus, configManager);
+	}
+
+	private PluginMessage posted()
+	{
+		ArgumentCaptor<PluginMessage> captor = ArgumentCaptor.forClass(PluginMessage.class);
+		verify(eventBus).post(captor.capture());
+		return captor.getValue();
+	}
+
+	@SuppressWarnings("unchecked")
+	private Object avoidWildernessSent()
+	{
+		return ((Map<String, Object>) posted().getData().get("config")).get("avoidWilderness");
+	}
+
+	@Test
+	public void pathRequestCarriesStartAndTargets()
+	{
+		client.requestPath(START, TARGETS, false);
+		PluginMessage message = posted();
+		assertEquals("shortestpath", message.getNamespace());
+		assertEquals("path", message.getName());
+		assertEquals(START, message.getData().get("start"));
+		assertEquals(TARGETS, message.getData().get("target"));
+	}
+
+	@Test
+	public void avoidWildernessDefaultsToOnWhenUnset()
+	{
+		client.requestPath(START, TARGETS, false);
+		assertEquals(true, avoidWildernessSent());
+	}
+
+	@Test
+	public void avoidWildernessFollowsUserSetting()
+	{
+		when(configManager.getConfiguration("shortestpath", "avoidWilderness")).thenReturn("false");
+		client.requestPath(START, TARGETS, false);
+		assertEquals(false, avoidWildernessSent());
+	}
+
+	@Test
+	public void wildernessOnlyTargetsOverrideUserSetting()
+	{
+		when(configManager.getConfiguration("shortestpath", "avoidWilderness")).thenReturn("true");
+		client.requestPath(START, TARGETS, true);
+		assertEquals(false, avoidWildernessSent());
+	}
+
+	@Test
+	public void clearSendsClearMessage()
+	{
+		client.clearPath();
+		PluginMessage message = posted();
+		assertEquals("shortestpath", message.getNamespace());
+		assertEquals("clear", message.getName());
+	}
+}
