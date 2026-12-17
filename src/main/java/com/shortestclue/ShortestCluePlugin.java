@@ -1,6 +1,8 @@
 package com.shortestclue;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import com.google.inject.Provides;
@@ -8,6 +10,7 @@ import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.gameval.ItemID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
@@ -46,6 +49,8 @@ public class ShortestCluePlugin extends Plugin
 	private volatile ClueScroll clueOverride;
 
 	private Set<WorldPoint> currentDests;
+
+	private List<Integer> currentRequiredItems = List.of();
 
 	/** The last clue whose destinations failed to resolve, so the failure is logged once, not every tick. */
 	private ClueScroll lastFailedClue;
@@ -105,9 +110,20 @@ public class ShortestCluePlugin extends Plugin
 			return;
 		}
 
-		if (!newDests.isEmpty() && !newDests.equals(this.currentDests)) {
-			pathTo(newDests);
+		List<Integer> requiredItems = requiredItems(clue);
+		if (!newDests.isEmpty() && (!newDests.equals(this.currentDests) || !requiredItems.equals(this.currentRequiredItems))) {
+			pathTo(newDests, requiredItems);
 		}
+	}
+
+	private List<Integer> requiredItems(ClueScroll clue)
+	{
+		List<Integer> items = new ArrayList<>();
+		if (config.requireItems() && clue.isRequiresSpade())
+		{
+			items.add(ItemID.SPADE);
+		}
+		return items;
 	}
 
 	private void clearPathIfOurs()
@@ -120,7 +136,7 @@ public class ShortestCluePlugin extends Plugin
 		shortestPath.clearPath();
 	}
 
-	private void pathTo(Set<WorldPoint> targets)
+	private void pathTo(Set<WorldPoint> targets, List<Integer> requiredItems)
 	{
 		if (client.getLocalPlayer() == null || targets == null || targets.isEmpty())
 		{
@@ -128,7 +144,8 @@ public class ShortestCluePlugin extends Plugin
 		}
 
 		this.currentDests = new HashSet<>(targets);
-		shortestPath.requestPath(client.getLocalPlayer().getWorldLocation(), targets,
+		this.currentRequiredItems = List.copyOf(requiredItems);
+		shortestPath.requestPath(client.getLocalPlayer().getWorldLocation(), targets, requiredItems,
 			ClueDestinations.requiresWilderness(targets));
 	}
 }

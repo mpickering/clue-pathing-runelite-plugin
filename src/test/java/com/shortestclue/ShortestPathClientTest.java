@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.runelite.api.coords.WorldPoint;
@@ -48,18 +49,30 @@ public class ShortestPathClientTest
 	@Test
 	public void pathRequestCarriesStartAndTargets()
 	{
-		client.requestPath(START, TARGETS, false);
+		client.requestPath(START, TARGETS, List.of(), false);
 		PluginMessage message = posted();
 		assertEquals("shortestpath", message.getNamespace());
 		assertEquals("path", message.getName());
 		assertEquals(START, message.getData().get("start"));
-		assertEquals(TARGETS, message.getData().get("target"));
+		assertEquals(Set.of(Map.of("point", TARGETS.iterator().next())), message.getData().get("target"));
+	}
+
+	@Test
+	public void requiredItemsAreAttachedToEveryTarget()
+	{
+		WorldPoint other = new WorldPoint(3100, 3100, 0);
+		List<Integer> spade = List.of(952);
+		client.requestPath(START, Set.of(TARGETS.iterator().next(), other), spade, false);
+		assertEquals(Set.of(
+				Map.of("point", TARGETS.iterator().next(), "requirements", spade),
+				Map.of("point", other, "requirements", spade)),
+			posted().getData().get("target"));
 	}
 
 	@Test
 	public void avoidWildernessDefaultsToOnWhenUnset()
 	{
-		client.requestPath(START, TARGETS, false);
+		client.requestPath(START, TARGETS, List.of(), false);
 		assertEquals(true, avoidWildernessSent());
 	}
 
@@ -67,7 +80,7 @@ public class ShortestPathClientTest
 	public void avoidWildernessFollowsUserSetting()
 	{
 		when(configManager.getConfiguration("shortestpath", "avoidWilderness")).thenReturn("false");
-		client.requestPath(START, TARGETS, false);
+		client.requestPath(START, TARGETS, List.of(), false);
 		assertEquals(false, avoidWildernessSent());
 	}
 
@@ -75,7 +88,7 @@ public class ShortestPathClientTest
 	public void wildernessOnlyTargetsOverrideUserSetting()
 	{
 		when(configManager.getConfiguration("shortestpath", "avoidWilderness")).thenReturn("true");
-		client.requestPath(START, TARGETS, true);
+		client.requestPath(START, TARGETS, List.of(), true);
 		assertEquals(false, avoidWildernessSent());
 	}
 

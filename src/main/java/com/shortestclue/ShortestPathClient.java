@@ -1,6 +1,8 @@
 package com.shortestclue;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.inject.Inject;
@@ -29,7 +31,11 @@ class ShortestPathClient
 		this.configManager = configManager;
 	}
 
-	void requestPath(WorldPoint start, Set<WorldPoint> targets, boolean wildernessRequired)
+	/**
+	 * Paths to the closest of {@code targets}, arriving with every item in
+	 * {@code requiredItems} and visiting a bank when necessary.
+	 */
+	void requestPath(WorldPoint start, Set<WorldPoint> targets, List<Integer> requiredItems, boolean wildernessRequired)
 	{
 		// Only the identified steps override avoidWilderness; every other path
 		// sends back the user's current setting so a prior override doesn't leak.
@@ -38,12 +44,28 @@ class ShortestPathClient
 
 		Map<String, Object> data = new HashMap<>();
 		data.put("start", start);
-		data.put("target", targets);
+		data.put("target", targetMaps(targets, requiredItems));
 
 		Map<String, Object> configOverride = new HashMap<>();
 		configOverride.put("avoidWilderness", wildernessRequired ? Boolean.FALSE : avoidWilderness);
 		data.put("config", configOverride);
 		eventBus.post(new PluginMessage(NAMESPACE, "path", data));
+	}
+
+	private static Set<Map<String, Object>> targetMaps(Set<WorldPoint> targets, List<Integer> requiredItems)
+	{
+		Set<Map<String, Object>> targetMaps = new HashSet<>();
+		for (WorldPoint target : targets)
+		{
+			Map<String, Object> targetMap = new HashMap<>();
+			targetMap.put("point", target);
+			if (!requiredItems.isEmpty())
+			{
+				targetMap.put("requirements", requiredItems);
+			}
+			targetMaps.add(targetMap);
+		}
+		return targetMaps;
 	}
 
 	void clearPath()
