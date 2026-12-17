@@ -1,6 +1,7 @@
 package com.shortestclue.debug;
 
 import com.google.inject.Provides;
+import com.shortestclue.ClueDestinations;
 import com.shortestclue.ShortestCluePlugin;
 import java.util.ArrayList;
 import java.util.List;
@@ -130,7 +131,7 @@ public class ShortestClueDebugPlugin extends Plugin
 		this.clientThread.invoke(() ->
 		{
 			final List<CluePickerPanel.ClueEntry> entries = ClueDebugInfo.buildClueEntries(clueScrollPlugin,
-				clue -> ShortestCluePlugin.computeDestinations(clue, clueScrollPlugin));
+				clue -> ClueDestinations.forClue(clue, clueScrollPlugin));
 			SwingUtilities.invokeLater(() ->
 			{
 				if (!this.running || this.navButton != null)
@@ -217,7 +218,7 @@ public class ShortestClueDebugPlugin extends Plugin
 		final Set<WorldPoint> dests;
 		try
 		{
-			dests = ShortestCluePlugin.computeDestinations(clue, clueScrollPlugin);
+			dests = ClueDestinations.forClue(clue, clueScrollPlugin);
 		}
 		catch (Exception e)
 		{
