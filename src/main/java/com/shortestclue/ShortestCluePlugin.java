@@ -47,6 +47,9 @@ public class ShortestCluePlugin extends Plugin
 
 	private Set<WorldPoint> currentDests;
 
+	/** The last clue whose destinations failed to resolve, so the failure is logged once, not every tick. */
+	private ClueScroll lastFailedClue;
+
 	@Provides
 	ShortestClueConfig provideConfig(ConfigManager configManager)
 	{
@@ -90,10 +93,15 @@ public class ShortestCluePlugin extends Plugin
 		try
 		{
 			newDests = ClueDestinations.forClue(clue, clueScrollPlugin);
+			this.lastFailedClue = null;
 		}
 		catch (Exception e)
 		{
-			log.warn("Failed to resolve clue destinations for {}", clue.getClass().getSimpleName(), e);
+			if (clue != this.lastFailedClue)
+			{
+				this.lastFailedClue = clue;
+				log.warn("Failed to resolve clue destinations for {}", clue.getClass().getSimpleName(), e);
+			}
 			return;
 		}
 
