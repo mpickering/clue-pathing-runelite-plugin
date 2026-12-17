@@ -6,19 +6,14 @@ import java.util.Map;
 import java.util.Set;
 
 import com.google.inject.Provides;
-import com.shortestclue.debug.DebugClueController;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.GameTick;
-import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
-import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginMessage;
-import net.runelite.client.game.ItemManager;
-import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDependency;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -29,10 +24,6 @@ import net.runelite.client.plugins.cluescrolls.clues.FaloTheBardClue;
 import net.runelite.client.plugins.cluescrolls.clues.LocationClueScroll;
 import net.runelite.client.plugins.cluescrolls.clues.LocationsClueScroll;
 import net.runelite.client.plugins.cluescrolls.clues.SkillChallengeClue;
-import net.runelite.client.ui.ClientToolbar;
-import net.runelite.client.ui.overlay.OverlayManager;
-import net.runelite.client.ui.overlay.worldmap.WorldMapOverlay;
-import net.runelite.client.ui.overlay.worldmap.WorldMapPointManager;
 
 @PluginDescriptor(
 	name = "Shortest Clue",
@@ -62,28 +53,8 @@ public class ShortestCluePlugin extends Plugin
 	@Inject
 	private ShortestClueConfig config;
 
-	@Inject
-	private ClientToolbar clientToolbar;
-
-	@Inject
-	private ClientThread clientThread;
-
-	@Inject
-	private ItemManager itemManager;
-
-	@Inject
-	private WorldMapPointManager worldMapPointManager;
-
-	@Inject
-	private OverlayManager overlayManager;
-
-	@Inject
-	private WorldMapOverlay worldMapOverlay;
-
-	@Inject
-	private MouseManager mouseManager;
-
-	private DebugClueController debugController;
+	/** A clue forced by the local debug plugin; null outside development. */
+	private volatile ClueScroll clueOverride;
 
 	private Set<WorldPoint> currentDests;
 
@@ -145,60 +116,27 @@ public class ShortestCluePlugin extends Plugin
 		this.currentDests = new HashSet<>();
 	}
 
-	private DebugClueController debug()
+	/**
+	 * Treats {@code clue} as the active clue instead of the one the clue scroll
+	 * plugin reports. Used by the local debug plugin; pass null to stop.
+	 */
+	public void setClueOverride(ClueScroll clue)
 	{
-		if (this.debugController == null)
-		{
-			this.debugController = new DebugClueController(this, client, config, clientToolbar, clientThread,
-				itemManager, worldMapPointManager, overlayManager, worldMapOverlay, mouseManager);
-		}
-		return this.debugController;
-	}
-
-	public ClueScrollPlugin getClueScrollPlugin()
-	{
-		return clueScrollPlugin;
-	}
-
-	@Override
-	protected void startUp()
-	{
-		if (config.showDebugPanel())
-		{
-			debug().installPanel();
-		}
-		debug().updateMapOverlay();
-	}
-
-	@Subscribe
-	public void onConfigChanged(final ConfigChanged event)
-	{
-		if (!event.getGroup().equals("shortestclue"))
-		{
-			return;
-		}
-
-		debug().handleConfigChanged(event.getKey(), event.getNewValue());
+		this.clueOverride = clue;
 	}
 
 	@Override
 	protected void shutDown()
 	{
 		clearPathIfOurs();
-		if (this.debugController != null)
-		{
-			this.debugController.shutdown();
-			this.debugController = null;
-		}
 	}
 
 	@Subscribe
 	public void onGameTick(final GameTick event)
 	{
-		ClueScroll clue = debug().getFakeClue() != null ? debug().getFakeClue() : clueService.getClue();
+		ClueScroll clue = this.clueOverride != null ? this.clueOverride : clueService.getClue();
 		if (clue == null)
 		{
-			debug().updateFakeClueMapPoints(null);
 			if (config.clearPathOnClueLost())
 			{
 				clearPathIfOurs();
@@ -209,20 +147,17 @@ public class ShortestCluePlugin extends Plugin
 		final Set<WorldPoint> newDests;
 		try
 		{
-			newDests = computeDestinations(clue);
+			newDests = computeDestinations(clue, clueScrollPlugin);
 		}
 		catch (Exception e)
 		{
 			log.warn("Failed to resolve clue destinations for {}", clue.getClass().getSimpleName(), e);
-			debug().updateFakeClueMapPoints(null);
 			return;
 		}
 
 		if (!newDests.isEmpty() && !newDests.equals(this.currentDests)) {
 			pathTo(newDests);
 		}
-
-		debug().updateFakeClueMapPoints(clue);
 	}
 
 	private void clearPathIfOurs()
@@ -260,12 +195,12 @@ public class ShortestCluePlugin extends Plugin
 		eventBus.post(new PluginMessage("shortestpath", "path", data));
 	}
 
-	private WorldPoint applyRemap(WorldPoint dest)
+	private static WorldPoint applyRemap(WorldPoint dest)
 	{
 		return REMAPPED_DESTINATIONS.getOrDefault(dest, dest);
 	}
 
-	public Set<WorldPoint> computeDestinations(ClueScroll clue)
+	public static Set<WorldPoint> computeDestinations(ClueScroll clue, ClueScrollPlugin clueScrollPlugin)
 	{
 		Set<WorldPoint> newDests = new HashSet<>();
 		if (clue instanceof LocationsClueScroll)

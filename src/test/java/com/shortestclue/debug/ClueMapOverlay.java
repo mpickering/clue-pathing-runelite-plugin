@@ -40,11 +40,11 @@ class ClueMapOverlay extends Overlay implements MouseListener
 
 	private static final Splitter TOOLTIP_SPLITTER = Splitter.on("<br>").trimResults().omitEmptyStrings();
 
-	private final DebugClueController controller;
+	private final ShortestClueDebugPlugin controller;
 	private final Client client;
 	private final WorldMapOverlay worldMapOverlay;
 
-	ClueMapOverlay(DebugClueController controller, Client client, WorldMapOverlay worldMapOverlay)
+	ClueMapOverlay(ShortestClueDebugPlugin controller, Client client, WorldMapOverlay worldMapOverlay)
 	{
 		this.controller = controller;
 		this.client = client;
